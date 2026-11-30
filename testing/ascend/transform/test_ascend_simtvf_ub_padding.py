@@ -275,10 +275,11 @@ def test_padding_collective_results_with_nonadjacent_active_lanes():
     with tvm.transform.PassContext(config={"tl.ascend_layout_diagnostics": True}):
         inferred = _infer(_column_copy_program(sparse_replicas=True))
     layout = _storage_layouts(inferred)["work"]
-    # Unlike a full 32-lane request, each request contains only TWO rows.
-    # Every-row padding separates those two groups; every-eight-row padding
-    # would leave almost all pairs in the same group.
-    assert _period_rows(layout, 32, 32, 4) == 1
+    # Each request contains only two rows. One- and two-entry instructions
+    # both reserve two issue cycles, so separating the final row pair is enough
+    # to minimize the completion tail. Period 31 wins the storage tie-break;
+    # reducing every request to one entry no longer improves batch throughput.
+    assert _period_rows(layout, 32, 32, 4) == 31
     records = list(inferred["main"].attrs["tl.ascend_layout_diagnostics"])
     assert all(int(r["padding_analysis_version"]) == 3 for r in records)
     assert any(str(r["stage"]) == "padding_stride_hint" and str(r["buffer"]) == "work" for r in records)
@@ -286,7 +287,9 @@ def test_padding_collective_results_with_nonadjacent_active_lanes():
     after = next(r for r in records if str(r["stage"]) == "padding_after")
     assert int(before["requests"]) == int(after["requests"]) == 32 * 16
     assert int(before["entries"]) == 32 * 32
-    assert int(after["entries"]) == 32 * 16
+    assert int(after["entries"]) == 32 * 31
+    assert float(after["service_cycles"]) == float(before["service_cycles"])
+    assert float(after["estimated_latency_cycles"]) < float(before["estimated_latency_cycles"])
 
 
 def test_padding_reports_buffer_rejection_before_candidate_generation():
