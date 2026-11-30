@@ -149,7 +149,7 @@ def save(args, rows):
         writer.writerows(rows)
     columns = ("study", "scan", "case", "rows", "columns", "mode", "transpose_layout",
                "correctness", "padding_scheme", "latency_us", "speedup_vs_native_baseline",
-               "entries", "final_ir_ub_allocation_bytes", "max_active_lanes", "audit_status")
+               "estimated_latency_cycles", "entries", "final_ir_ub_allocation_bytes", "max_active_lanes", "audit_status")
     lines = ["# Padding studies", "", "| " + " | ".join(columns) + " |",
              "| " + " | ".join("---" for _ in columns) + " |"]
     for row in rows:
