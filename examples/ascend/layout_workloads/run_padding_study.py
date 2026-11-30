@@ -38,10 +38,10 @@ def plan(args):
     if args.study in ("both", "short-axis"):
         shapes = []
         if args.short_scan in ("both", "fixed-rows"):
-            shapes += [("fixed-rows", args.rows, c) for c in (4, 8, 16, 32, 34, 64)]
+            shapes += [("fixed-rows", args.rows, c) for c in (16, 32, 34)]
         if args.short_scan in ("both", "equal-elements"):
             # Each tile has 4096 elements; axis length changes, traffic does not.
-            shapes += [("equal-elements", 4096 // c, c) for c in (4, 8, 16, 32, 64, 128)]
+            shapes += [("equal-elements", 4096 // c, c) for c in (16, 32, 64, 128)]
         for scan, rows, columns in shapes:
             for case in args.short_cases:
                 for mode in MODES:
