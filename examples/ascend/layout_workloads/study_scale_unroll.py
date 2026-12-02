@@ -17,6 +17,7 @@ VARIANTS = {
     "unroll4": (4, "unroll"),
     "load-first4": (4, "load-first"),
     "rolling4": (4, "rolling"),
+    "rolling-grouped4": (4, "rolling-grouped"),
 }
 PASS_CONFIGS = {
     "tirx.disable_vectorize": True,
@@ -41,7 +42,22 @@ def make_kernel(factor, schedule):
             T.copy(A[block, :, :], work)
             with T.SimtVF(threads=LANES):
                 lane = T.get_thread_binding()
-                if schedule == "rolling":
+                if schedule == "rolling-grouped":
+                    values = T.alloc_local((factor,), "float32")
+                    results = T.alloc_local((factor,), "float32")
+                    for slot in T.unroll(factor, explicit=True):
+                        values[slot] = work[slot, lane]
+                    for chunk in T.serial(chunks - 1):
+                        for slot in T.unroll(factor, explicit=True):
+                            results[slot] = values[slot] * T.float32(1.25)
+                        # Keep the current results live while prefetching the next chunk.
+                        for slot in T.unroll(factor, explicit=True):
+                            values[slot] = work[(chunk + 1) * factor + slot, lane]
+                        for slot in T.unroll(factor, explicit=True):
+                            work[chunk * factor + slot, lane] = results[slot]
+                    for slot in T.unroll(factor, explicit=True):
+                        work[(chunks - 1) * factor + slot, lane] = values[slot] * T.float32(1.25)
+                elif schedule == "rolling":
                     values = T.alloc_local((factor,), "float32")
                     for slot in T.unroll(factor, explicit=True):
                         values[slot] = work[slot, lane]
