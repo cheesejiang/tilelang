@@ -1,4 +1,4 @@
-"""Compare serial, expanded and load-first schedules for the gemm_scale SIMT VF."""
+"""Compare serial, expanded, load-first and rolling schedules for the gemm_scale SIMT VF."""
 
 import argparse
 from collections import Counter
@@ -11,11 +11,12 @@ LANES = 32
 GROUPS = 128
 BLOCKS = 32
 VARIANTS = {
-    "serial": (1, False),
-    "unroll2": (2, False),
-    "load-first2": (2, True),
-    "unroll4": (4, False),
-    "load-first4": (4, True),
+    "serial": (1, "unroll"),
+    "unroll2": (2, "unroll"),
+    "load-first2": (2, "load-first"),
+    "unroll4": (4, "unroll"),
+    "load-first4": (4, "load-first"),
+    "rolling4": (4, "rolling"),
 }
 PASS_CONFIGS = {
     "tirx.disable_vectorize": True,
@@ -24,9 +25,10 @@ PASS_CONFIGS = {
 }
 
 
-def make_kernel(factor, load_first):
+def make_kernel(factor, schedule):
     import tilelang.ascend.language as T
 
+    chunks = GROUPS // factor
     # Pack the logical (row, column) tile as (column, row) on both sides of
     # DMA. Each warp access covers one contiguous column of 32 float32 values.
     @T.prim_func
@@ -39,15 +41,26 @@ def make_kernel(factor, load_first):
             T.copy(A[block, :, :], work)
             with T.SimtVF(threads=LANES):
                 lane = T.get_thread_binding()
-                if load_first:
+                if schedule == "rolling":
                     values = T.alloc_local((factor,), "float32")
-                    for chunk in T.serial(GROUPS // factor):
+                    for slot in T.unroll(factor, explicit=True):
+                        values[slot] = work[slot, lane]
+                    for chunk in T.serial(chunks - 1):
+                        for slot in T.unroll(factor, explicit=True):
+                            work[chunk * factor + slot, lane] = values[slot] * T.float32(1.25)
+                            # This slot is free once its current value is consumed.
+                            values[slot] = work[(chunk + 1) * factor + slot, lane]
+                    for slot in T.unroll(factor, explicit=True):
+                        work[(chunks - 1) * factor + slot, lane] = values[slot] * T.float32(1.25)
+                elif schedule == "load-first":
+                    values = T.alloc_local((factor,), "float32")
+                    for chunk in T.serial(chunks):
                         for slot in T.unroll(factor, explicit=True):
                             values[slot] = work[chunk * factor + slot, lane]
                         for slot in T.unroll(factor, explicit=True):
                             work[chunk * factor + slot, lane] = values[slot] * T.float32(1.25)
                 elif factor > 1:
-                    for chunk in T.serial(GROUPS // factor):
+                    for chunk in T.serial(chunks):
                         for slot in T.unroll(factor, explicit=True):
                             work[chunk * factor + slot, lane] = work[chunk * factor + slot, lane] * T.float32(1.25)
                 else:
@@ -114,7 +127,7 @@ def summarize_trace(path, core, factor):
             raise ValueError(f"Trace requires columns {sorted(required)}")
         for row in reader:
             name = row["name"].upper().strip()
-            opcode = name.split(".")[0]
+            opcode = name.removeprefix("SIMT_").split(".")[0]
             if row["core_type"] == core and opcode in memory:
                 start, end = int(row["start"]), int(row["end"])
                 if end < start:
@@ -141,6 +154,9 @@ def summarize_trace(path, core, factor):
         "median_cross_chunk_lds_gap_cycles": median(boundary),
         "next_lds_before_previous_group_sts": sum(
             load[0] < store[0] for load, store in zip(loads[1:], stores)
+        ),
+        "next_chunk_lds_before_previous_chunk_last_sts": sum(
+            loads[i][0] < stores[i - 1][0] for i in range(factor, GROUPS, factor)
         ),
         "first_lds_to_last_memory_completion_cycles": vf_span,
         "cycles_per_element_in_memory_window": vf_span / (GROUPS * LANES),
