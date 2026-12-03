@@ -38,10 +38,10 @@ def plan(args):
     if args.study in ("both", "short-axis"):
         shapes = []
         if args.short_scan in ("both", "fixed-rows"):
-            shapes += [("fixed-rows", args.rows, c) for c in (4, 8, 16, 32, 34, 64)]
+            shapes += [("fixed-rows", args.rows, c) for c in (16, 32, 34)]
         if args.short_scan in ("both", "equal-elements"):
             # Each tile has 4096 elements; axis length changes, traffic does not.
-            shapes += [("equal-elements", 4096 // c, c) for c in (4, 8, 16, 32, 64, 128)]
+            shapes += [("equal-elements", 4096 // c, c) for c in (16, 32, 64, 128)]
         for scan, rows, columns in shapes:
             for case in args.short_cases:
                 for mode in MODES:
@@ -149,7 +149,7 @@ def save(args, rows):
         writer.writerows(rows)
     columns = ("study", "scan", "case", "rows", "columns", "mode", "transpose_layout",
                "correctness", "padding_scheme", "latency_us", "speedup_vs_native_baseline",
-               "entries", "final_ir_ub_allocation_bytes", "max_active_lanes", "audit_status")
+               "estimated_latency_cycles", "entries", "final_ir_ub_allocation_bytes", "max_active_lanes", "audit_status")
     lines = ["# Padding studies", "", "| " + " | ".join(columns) + " |",
              "| " + " | ".join("---" for _ in columns) + " |"]
     for row in rows:

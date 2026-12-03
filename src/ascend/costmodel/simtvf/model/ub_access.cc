@@ -160,6 +160,8 @@ AnalyzeSimtUbInstruction(const SimtUbLaneAddresses &addresses, int bytes,
 // Response stages overlap within this service model. An inactive instruction
 // costs zero; a partial store keeps its features but has unknown latency
 // because the required read-modify-write dependency is not modeled.
+// The issue interval floor limits the supply of subsequent instructions; it
+// does not add a second cycle to the first instruction's completion latency.
 std::optional<SimtUbInstructionCost>
 EstimateSimtUbInstructionLatency(const SimtUbLaneAddresses &addresses,
                                  int bytes, bool store) {
@@ -181,8 +183,11 @@ EstimateSimtUbInstructionLatency(const SimtUbLaneAddresses &addresses,
   // The base includes the first entry; charge only additional entry issues.
   // 基础指令成本已经包含第一个 Entry 的发布成本。所以只需要额外计算剩余 Entry 的发布成本
   double publish_cycles = (features->entries - 1) * kDav3510UbEntryIssueCycles; 
-  result.service_cycles = // 所有entry的发布占用 entry总数*发布间隔
-      double(features->entries) * kDav3510UbEntryIssueCycles;
+  // Reserve the instruction issue slot even when its single entry takes only
+  // one cycle. b64 pays this floor once per instruction, not per request.
+  result.service_cycles = std::max(
+      double(kDav3510UbInstructionIssueCycles),
+      double(features->entries) * kDav3510UbEntryIssueCycles);
   result.estimated_latency =
       AddCycles(EstimateInstructionCycles(instruction, 1), publish_cycles);
       // 估计指令周期 + 额外的 entry 发布占用

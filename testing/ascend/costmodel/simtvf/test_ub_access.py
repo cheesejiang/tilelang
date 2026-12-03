@@ -199,14 +199,57 @@ def test_independent_instructions_overlap_completion_paths(store):
     assert many["estimated_latency"] < 16 * single["estimated_latency"]
 
 
+@pytest.mark.parametrize("store,base", [(False, 27), (True, 20)])
+@pytest.mark.parametrize("count", [1, 8, 32])
+def test_two_cycle_instruction_issue_floor(store, base, count):
+    # Same-address b32: one entry per instruction, but two cycles between
+    # instruction starts. Single-instruction completion stays unchanged.
+    result = batch([([0] * 32, 4, count)], store)
+    assert result["instructions"] == count
+    assert result["entries"] == count
+    assert result["service_cycles"] == 2 * count
+    assert result["estimated_latency"] == base + (count - 1) * 2
+
+
+@pytest.mark.parametrize("store,base", [(False, 27), (True, 20)])
+@pytest.mark.parametrize("width,step,entries", [(4, 512, 32), (8, 512, 64), (8, 8, 4)])
+def test_entry_bound_instructions_keep_their_existing_cadence(store, base, width, step, entries):
+    count = 8
+    result = batch([([step * lane for lane in range(32)], width, count)], store)
+    assert result["entries"] == count * entries
+    assert result["service_cycles"] == count * entries
+    assert result["estimated_latency"] == base + count * entries - 1
+
+
+@pytest.mark.parametrize("store,base", [(False, 27), (True, 20)])
+def test_b64_broadcast_pays_one_instruction_issue_floor(store, base):
+    result = batch([([0] * 32, 8, 8)], store)
+    assert result["instructions"] == 8
+    assert result["entries"] == 16
+    assert result["service_cycles"] == 16
+    assert result["estimated_latency"] == base + 1 + 7 * 2
+
+
 @pytest.mark.parametrize("store", [False, True])
 def test_equal_work_narrow_access_can_beat_b64(store):
     # Same 256 bytes: one b64 warp versus two independent b32 warps.
     wide = batch([([8 * lane for lane in range(32)], 8, 1)], store)
     narrow = batch([([4 * lane for lane in range(32)], 4, 2)], store)
     assert narrow["instructions"] == 2 * wide["instructions"]
-    assert narrow["service_cycles"] < wide["service_cycles"]
+    # Both reserve four cycles: two b32 issue slots versus four b64 entries.
+    assert narrow["service_cycles"] == wide["service_cycles"] == 4
     assert narrow["estimated_latency"] < wide["estimated_latency"]
+
+
+@pytest.mark.parametrize("store,base", [(False, 27), (True, 20)])
+def test_mixed_batch_applies_issue_floor_per_instruction_not_per_batch(store, base):
+    one_entry = ([0] * 32, 4, 1)
+    four_entries = ([8 * lane for lane in range(32)], 8, 1)
+    result = batch([one_entry, four_entries, one_entry], store)
+    assert result["instructions"] == 3
+    assert result["entries"] == 6
+    assert result["service_cycles"] == 2 + 4 + 2
+    assert result["estimated_latency"] == base + 6
 
 
 @pytest.mark.parametrize("store", [False, True])
