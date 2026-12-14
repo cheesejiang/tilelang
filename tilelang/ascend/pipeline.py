@@ -124,6 +124,11 @@ def AscendPassPipelineBody(mod: IRModule, target: Target) -> IRModule:
     mod = ascend_transform.NormalizeBufferVersion()(mod)
     mod = ascend_transform.AscendSimdVFLowerParallel()(mod)
     mod = ascend_transform.AscendLowerTileOp()(mod)
+    if "pto" not in target.keys:
+        from .transform.simtvf_grouped_load import AnalyzeSimtVFGroupedLoad, MaterializeSimtVFGroupedLoad
+
+        mod = AnalyzeSimtVFGroupedLoad()(mod)
+        mod = MaterializeSimtVFGroupedLoad()(mod)
     mod = tilelang.transform.VerifyReducerConsumed()(mod)
 
     mod = tilelang.transform.DecoupleTypeCast()(mod)
