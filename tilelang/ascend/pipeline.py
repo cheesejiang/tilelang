@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+
 from tvm import IRModule, s_tir, tirx
 from tvm.target import Target
 
@@ -124,7 +125,7 @@ def AscendPassPipelineBody(mod: IRModule, target: Target) -> IRModule:
     mod = ascend_transform.NormalizeBufferVersion()(mod)
     mod = ascend_transform.AscendSimdVFLowerParallel()(mod)
     mod = ascend_transform.AscendLowerTileOp()(mod)
-    if "pto" not in target.keys:
+    if "pto" not in target.keys and pass_ctx.config.get("tl.ascend_enable_simtvf_grouped_load", True):
         from .transform.simtvf_grouped_load import AnalyzeSimtVFGroupedLoad, MaterializeSimtVFGroupedLoad
 
         mod = AnalyzeSimtVFGroupedLoad()(mod)

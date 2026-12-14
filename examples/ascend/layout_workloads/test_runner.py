@@ -62,6 +62,7 @@ class ReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             def worker(cmd, check):
                 mode = cmd[cmd.index("--mode") + 1]
+                self.assertEqual(cmd[cmd.index("--grouped-load") + 1], "off")
                 self.assertTrue((Path(folder) / "summary.md").exists())
                 if mode == "ownership":
                     self.assertIn("baseline", (Path(folder) / "summary.md").read_text())
@@ -75,7 +76,7 @@ class ReportTests(unittest.TestCase):
                 (directory / f"{mode}.json").write_text(json.dumps(report))
                 return type("Result", (), {"returncode": 0})()
 
-            argv = ["run_workloads.py", "--case", "vecadd", "--bench", "--output", folder]
+            argv = ["run_workloads.py", "--case", "vecadd", "--bench", "--grouped-load", "off", "--output", folder]
             with patch("sys.argv", argv), patch("run_workloads.subprocess.run", side_effect=worker), redirect_stdout(io.StringIO()):
                 run_workloads.main()
             with (Path(folder) / "summary.csv").open() as handle:

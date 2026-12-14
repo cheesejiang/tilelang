@@ -77,10 +77,17 @@ def test_full_lowering_groups_loads():
                     work[r, c] = work[r, c] * T.float32(1.25)
             T.copy(work, out)
 
-    with tvm.target.Target("ascend"):
+    with tvm.target.Target("ascend"), tvm.transform.PassContext(
+        config={"tl.ascend_enable_simtvf_grouped_load": True}
+    ):
         source = tilelang.lower(main, target="ascend").kernel_source
     lines = source.splitlines()
     reads = [i for i, line in enumerate(lines) if "grouped_values[" in line and "= work[" in line]
     stores = [i for i, line in enumerate(lines) if "= (grouped_values[" in line]
     assert len(reads) == len(stores) == 4
     assert max(reads) < min(stores)
+    with tvm.target.Target("ascend"), tvm.transform.PassContext(
+        config={"tl.ascend_enable_simtvf_grouped_load": False}
+    ):
+        baseline = tilelang.lower(main, target="ascend").kernel_source
+    assert "grouped_values" not in baseline

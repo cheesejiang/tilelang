@@ -44,6 +44,8 @@ def run_worker(args):
     report["source_sha256"] = hashlib.sha256(source_path.read_bytes()).hexdigest()
     report["experiment_protocol"] = "identical-ir-pass-switches-v1"
     report["pass_configs"] = mode_configs(args.mode)
+    report["grouped_load"] = args.grouped_load
+    report["pass_configs"]["tl.ascend_enable_simtvf_grouped_load"] = args.grouped_load == "on"
     report["vectorize"] = args.vectorize
     report["scale_padding_period"] = args.scale_padding_period
     if args.vectorize == "disable":
@@ -290,6 +292,8 @@ def main():
     parser.add_argument("--profile-repeats", type=int, default=10)
     parser.add_argument("--vectorize", choices=["default", "disable"], default="default",
                         help="backend vectorization control; actual b32/b64 requires ISA verification")
+    parser.add_argument("--grouped-load", choices=["on", "off"], default="on",
+                        help="enable or disable the SIMT VF grouped-load pass")
     parser.add_argument("--scale-padding-period", type=int, default=0,
                         help="manual +32B every N rows for baseline gemm_scale; 0 keeps native storage")
     parser.add_argument("--summarize-only", action="store_true", help="rebuild tables from existing JSON without compiling or running kernels")
@@ -347,7 +351,7 @@ def main():
                        "--seed", str(args.seed), "--output", str(args.output)]
                 cmd += ["--transpose-layout", args.transpose_layout]
                 cmd += ["--vectorize", args.vectorize, "--scale-padding-period", str(args.scale_padding_period),
-                        "--profile-repeats", str(args.profile_repeats)]
+                        "--profile-repeats", str(args.profile_repeats), "--grouped-load", args.grouped_load]
                 if args.profile:
                     cmd.append("--profile")
                 if args.bench:

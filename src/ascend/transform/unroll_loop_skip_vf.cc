@@ -38,6 +38,8 @@
 namespace tvm {
 namespace tl {
 
+TVM_REGISTER_PASS_CONFIG_OPTION("tl.ascend_enable_simtvf_grouped_load", Bool);
+
 using namespace tirx;
 using namespace ffi;
 
